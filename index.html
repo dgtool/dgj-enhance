@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>도전검 강화 미리보기</title>
+<meta name="claude:search" content="도전검 키우기 장비 강화 미리보기 계산기. 무기(해머, 낫, 검)와 방어구, 망토의 X, X+, XX 등급과 강화 단계를 고르면 게임 아이템 툴팁처럼 그 단계의 능력치가 보이고, 다음 강화 성공 확률과 파괴되기 전에 도달할 확률, 등급별 비교표가 함께 나온다. 어두운 보라 바탕의 RPG 인벤토리 툴팁 같은 화면.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 게임 커뮤니티 도구, 바로 쓰는 계산기
+   IDEA: 게임 속 아이템 툴팁 창을 그대로 꺼내 놓은 것
+   PICTURE: 강화 단계에 따라 숫자가 바뀌는 큰 툴팁 카드
+   COLOUR+TYPE: 어두운 자주색 바탕, 등급색(X 주황, X+ 연보라, XX 빨강), Do Hyeon + Noto Sans KR
+   LAYOUT: 위에 툴팁과 조작, 아래에 단계별 표와 등급 비교 */
+:root{color-scheme:light dark;--bg:light-dark(#f4f1f7,#151019);--panel:light-dark(#ffffff,#211829);--line:light-dark(#ddd3e6,#3a2c45);--ink:light-dark(#1c1522,#efe9f4);--mute:light-dark(#6c6075,#a597b1);--acc:light-dark(#6a3fd6,#a98bff);--gx:light-dark(#c46f05,#f2a03d);--gxp:light-dark(#6d5fae,#c9bff5);--gxx:light-dark(#c62a2a,#ff5a5a);--good:light-dark(#1d8a4a,#5fd38e);--warn:light-dark(#b4470f,#ff9a5c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-weight:400}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1180px;margin:0 auto}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header h1{font-size:clamp(32px,5vw,46px);line-height:1.05;margin:0 0 6px;text-wrap:balance}
+header p{margin:0;color:var(--mute);max-width:62ch}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;margin-top:24px;align-items:start}
+@media(max-width:820px){.top{grid-template-columns:minmax(0,1fr)}.ctl{order:2}}
+.ctl{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;display:grid;gap:18px}
+.lab{font-size:14px;color:var(--mute);margin-bottom:6px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#140d1c);font-weight:700}
+.seg button:disabled{opacity:.35;cursor:not-allowed}
+.seg button:focus-visible,.lv button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.g-X{color:var(--gx)}.g-Xp{color:var(--gxp)}.g-XX{color:var(--gxx)}
+.lv{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:10px;align-items:center}
+.lv button{font:inherit;font-size:22px;height:44px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+input[type=range]{width:100%;accent-color:var(--acc);height:44px}
+.lvnum{font-size:15px;color:var(--mute);display:flex;justify-content:space-between}
+</style>
+<header class="band"><div class="wrap">
+<h1>도전검 장비 강화 미리보기</h1>
+<p>부위, 등급, 강화 단계를 고르면 그 단계의 능력치와 강화 확률을 바로 보여 줘요.</p>
+<div class="top">
+<section class="ctl" aria-label="장비 선택">
+<div><div class="lab">종류</div><div class="seg" id="kind"></div></div>
+<div><div class="lab">부위</div><div class="seg" id="part"></div></div>
+<div><div class="lab">등급</div><div class="seg" id="grade"></div></div>
+<div><div class="lab">강화 단계</div>
+<div class="lv"><button id="minus" aria-label="강화 단계 내리기">−</button><input type="range" id="lvl" min="0" max="15" value="10" aria-label="강화 단계"><button id="plus" aria-label="강화 단계 올리기">+</button></div>
+<div class="lvnum"><span>+0</span><span id="lvmax">+15</span></div></div>
+</section>
+<style>
+.tip{background:light-dark(#1d1626,#0e0a12);color:#efe9f4;border:2px solid #4b3a58;border-radius:14px;padding:22px 24px;box-shadow:0 18px 40px -18px rgba(20,8,30,.55);position:relative}
+.tip .nm{font-family:"Do Hyeon",sans-serif;font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0}
+.tip .gr{font-size:15px;margin-top:6px}.tip .gr b{font-weight:700}
+.tip .safe{font-size:14px;color:#b9aec4}
+.tip .k{--gx:#f2a03d;--gxp:#c9bff5;--gxx:#ff5a5a}
+.stats{list-style:none;margin:16px 0 0;padding:14px 0 0;border-top:1px solid #3a2c45;display:grid;gap:6px}
+.stats li{display:flex;justify-content:space-between;gap:12px;font-size:17px}
+.stats li .v{font-family:"Do Hyeon",sans-serif;font-size:22px;white-space:nowrap}
+.stats li.b{color:#ffd76a}.stats li.c{color:#7fd9ff}
+.odds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.odds div{background:#221a2b;border-radius:10px;padding:10px 12px}
+.odds small{display:block;font-size:13px;color:#b9aec4}.odds .num{font-size:26px;line-height:1.1}
+@media(max-width:460px){.odds{grid-template-columns:minmax(0,1fr)}}
+.note{font-size:13px;color:#b9aec4;margin:12px 0 0}
+</style>
+<section class="tip k" aria-live="polite">
+<p class="nm" id="tname"></p>
+<div class="gr" id="tgrade"></div>
+<div class="safe" id="tsafe"></div>
+<ul class="stats" id="tstats"></ul>
+<div class="odds">
+<div><small>다음 강화 성공</small><span class="num" id="onext"></span></div>
+<div><small>+0에서 파괴 전 도달</small><span class="num" id="oreach"></span></div>
+<div><small>평균 필요 장비</small><span class="num" id="oitems"></span></div>
+</div>
+<p class="note" id="tnote"></p>
+</section>
+</div>
+</div></header>
+<style>
+h2{font-size:30px;line-height:1.1;margin:0 0 6px}
+.sub{color:var(--mute);margin:0 0 16px;font-size:15px}
+.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:600px){.cmp{grid-template-columns:minmax(0,1fr)}}
+.cc{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.cc.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.cc h3{margin:0 0 8px;font-size:17px}.cc dl{margin:0;display:grid;grid-template-columns:auto auto;gap:4px 12px}
+.cc dt{color:var(--mute);font-size:14px}.cc dd{margin:0;text-align:right;font-family:"Do Hyeon",sans-serif;font-size:19px}
+table{border-collapse:collapse;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:15px}
+th,td{padding:9px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:700;font-size:14px;color:var(--mute);background:light-dark(#faf8fc,#1b1422)}
+tr.on td{background:light-dark(#efe8ff,#2e2240);font-weight:700}
+tr.safe td:first-child::after{content:" 안전";font-size:12px;color:var(--good);font-weight:500}
+@media(max-width:600px){table{font-size:13px}th,td{padding:8px 8px}}
+.src{font-size:13px;color:var(--mute);margin-top:14px}
+</style>
+<section class="band"><div class="wrap">
+<h2>같은 단계, 등급별 비교</h2>
+<p class="sub" id="cmpsub"></p>
+<div class="cmp" id="cmp"></div>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>단계별 능력치</h2>
+<p class="sub">줄을 누르면 그 단계로 바뀌어요. 도달 확률은 장비 1개로 +0부터 시작해서 파괴되기 전에 그 단계에 도달할 확률이에요.</p>
+<div class="scroll"><table id="tbl"></table></div>
+<p class="src">실패하면 유지, 하락, 파괴가 각각 1/3로 계산했어요. 무기 10강 이상 공격력은 실제가 조금 더 높게 나올 수 있어요(X 해머 +10: 계산 167.6, 실제 172.2). 장비 가격은 C+ 상자(200만 골드) 기준, X+ 무기는 제작 10억, XX 무기는 다이아 박스 1.25% 기준이에요.</p>
+</div></section>
+<script>
+{
+const W={'해머':{X:[75.6,47.6,14,14,9.2,.93,4.76],'X+':[86.43,51,15,16,10.4,1,5.1],XX:[98,54.9,20,18,13.6,2,5.94]},
+'낫':{X:[61.38,58.8,14,14,7.61,.93,5.88],'X+':[73.44,63,15,16,9.02,1,6.3],XX:[90,67,20,18,12.1,2,6.7]},
+'검':{X:[47.16,70,14,14,6.03,.93,7],'X+':[60.45,75,15,16,7.64,1,7.5],XX:[78,80,20,18,10.3,2,8]}};
+const WN={X:'제우스의 천벌',  'X+':'천상의 심판',XX:'심연의 왜곡'};
+const A={'갑옷':{X:[18,80.93,8,6.93],'X+':[24.3,109.26,10.8,9.36],XX:[32.81,147.5,14.58,12.64],sp:{l:'방어력',p:{X:10,'X+':13.5,XX:18.23},def:1}},
+'방패':{X:[15,74.01,6.67,6.01],'X+':[20.25,99.91,9,8.11],XX:[27.34,134.88,12.15,10.95],sp:{l:'경험치 보너스',p:{X:10,'X+':16,XX:24},u:'%'}},
+'투구':{X:[12,65.09,5.33,5.09],'X+':[16.2,87.86,7.2,6.86],XX:[21.87,118.62,9.72,9.27],sp:{l:'골드 보너스',p:{X:10,'X+':16,XX:24},u:'%'}},
+'장갑':{X:[8.93,58.31,3.97,2.31],'X+':[12.05,78.72,5.36,3.12],XX:[16.27,106.27,7.23,4.21],sp:{l:'공격속도',p:{X:5,'X+':6,XX:7},u:'%',b:{X:50,'X+':60,XX:70}}},
+'벨트':{X:[7.92,126.18,3.52,10.68],'X+':[10.69,170.34,4.75,14.92],XX:[14.43,229.96,6.42,19.46],sp:{l:'포션 회복',p:{X:15,'X+':22,XX:30},u:'%'}},
+'부츠':{X:[7.2,60,3.2,0],'X+':[9.72,81,4.32,0],XX:[13.12,109.35,5.83,0],sp:{l:'이동속도',p:{X:5,'X+':6,XX:7},u:'%',b:{X:50,'X+':60,XX:70}}}};
+const AN={X:'영원의','X+':'심연의',XX:'망각의'},PN={'투구':{X:'헬멧','X+':'헬멧',XX:'투구'}};
+const CL={X:[4,2],'X+':[5.5,3]};
+const ST={X:10,'X+':12,XX:14},SB={X:3,'X+':4,XX:5};
+const RW=[1,1,1,1,1,1,.6,.5,.4,.3,.25,.2,.15,.1,.05],RA=[1,1,1,1,.4,.3,.2,.15,.1,.05];
+const GL=['X','X+','XX'],gc=g=>g==='X'?'g-X':g==='X+'?'g-Xp':'g-XX';
+const f=(x,d=2)=>(Math.round(x*100)/100).toLocaleString('ko-KR',{maximumFractionDigits:d});
+let st={k:'무기',p:'해머',g:'X+',l:10};
+try{const s=JSON.parse(localStorage.getItem('dgj-enh')||'null');if(s&&s.k)st=s}catch(e){}
+const parts=k=>k==='무기'?['해머','낫','검']:['갑옷','방패','투구','장갑','벨트','부츠','망토'];
+const maxL=()=>st.k==='무기'?15:10,rates=()=>st.k==='무기'?RW:RA,safe=()=>st.k==='무기'?6:4;
+function reach(R,S,T){if(T<=S)return 1;const n=T,M=[];for(let i=0;i<n;i++){const r=new Array(n+1).fill(0);r[i]=1;
+if(i<S){if(i+1===T)r[n]=1;else r[i+1]-=1}else{const s=R[i],q=(1-s)/3;if(i+1===T)r[n]+=s;else r[i+1]-=s;r[i]-=q;if(i>0)r[i-1]-=q}M.push(r)}
+for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;[M[c],M[p]]=[M[p],M[c]];
+for(let r=0;r<n;r++)if(r!==c){const m=M[r][c]/M[c][c];for(let k=c;k<=n;k++)M[r][k]-=m*M[c][k]}}return M[0][n]/M[0][0]}
+function stats(k,p,g,l){
+if(k==='무기'){const w=W[p][g];return[['공격력',w[0]+w[4]*l],['공격속도',w[1]+w[6]*Math.max(0,l-9),'%',l>=10],['치명타 확률',w[2]+w[5]*l,'%'],['올스탯',w[3]+2*Math.max(0,l-6),'',l>=7]]}
+if(p==='망토'){const c=CL[g];const v=c[0]*(l+1);return[['경험치 보너스',v,'%'],['골드 보너스',v,'%'],['포션 회복',v,'%'],['방어구 관통',c[1]*Math.max(0,l-4),'%',l>=5]]}
+const a=A[p],b=a[g],sp=a.sp,ex=Math.max(0,l-4);let def=b[0]+b[2]*l;const out=[];
+if(sp.def){def+=sp.p[g]*ex}
+out.push(['방어력',def,'',sp.def&&l>=5]);if(b[3])out.push(['체력',b[1]+b[3]*l]);else out.push(['체력',b[1]]);
+if(!sp.def)out.push([sp.l,(sp.b?sp.b[g]:0)+sp.p[g]*ex,'%',l>=5]);
+out.push(['올스탯',ST[g]+SB[g]*ex,'',l>=5]);return out}
+function price(k,p,g){if(k==='무기')return g==='X+'?'제작 10억':g==='XX'?'다이아 약 31만':'';
+return g==='X'?'약 4억':g==='XX'?'약 200억':p==='망토'?'약 40억':'약 20억'}
+function seg(id,list,cur,cb,dis){const el=document.getElementById(id);el.innerHTML=list.map(v=>`<button type="button" data-v="${v}" aria-pressed="${v===cur}" ${dis&&dis(v)?'disabled':''} class="${id==='grade'?gc(v):''}">${v}</button>`).join('');
+el.onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled)cb(b.dataset.v)}}
+function name(k,p,g){if(k==='무기')return WN[g]+' '+p;const pn=(PN[p]&&PN[p][g])||p;return AN[g]+' '+pn}
+function render(){
+const lv=document.getElementById('lvl');lv.max=maxL();if(st.l>maxL())st.l=maxL();lv.value=st.l;document.getElementById('lvmax').textContent='+'+maxL();
+if(st.p==='망토'&&st.g==='XX')st.g='X+';
+seg('kind',['무기','방어구'],st.k,v=>{st.k=v;st.p=parts(v)[0];render()});
+seg('part',parts(st.k),st.p,v=>{st.p=v;render()});
+seg('grade',GL,st.g,v=>{st.g=v;render()},v=>st.p==='망토'&&v==='XX');
+try{localStorage.setItem('dgj-enh',JSON.stringify(st))}catch(e){}
+const R=rates(),S=safe(),L=st.l;
+document.getElementById('tname').textContent=`+${L} ${name(st.k,st.p,st.g)}`;
+document.getElementById('tgrade').innerHTML=`등급 : <b class="${gc(st.g)}">${st.g}</b>`;
+document.getElementById('tsafe').textContent=`안전 인챈트 : ${S} (max ${maxL()})`;
+document.getElementById('tstats').innerHTML=stats(st.k,st.p,st.g,L).map(s=>`<li class="${s[3]?'b':''}"><span>${s[0]}</span><span class="v">+${f(s[1])}${s[2]||''}</span></li>`).join('');
+const nx=L>=maxL()?null:R[L],pr=reach(R,S,L);
+document.getElementById('onext').textContent=nx===null?'최대':Math.round(nx*100)+'%';
+document.getElementById('oreach').textContent=pr>=.9995?'100%':(pr*100<1?f(pr*100,2):f(pr*100,1))+'%';
+const items=1/pr;document.getElementById('oitems').textContent=items<1.05?'1개':f(items,1)+'개';
+const pc=price(st.k,st.p,st.g);
+document.getElementById('tnote').textContent=(L>S?`+${L}은 안전 구간 위라 실패하면 유지·하락·파괴가 1/3씩이에요. `:'안전 구간이라 실패 없이 올라가요. ')+(pc?`장비 1개 ${pc}.`:'');
+const gs=st.p==='망토'?['X','X+']:GL;
+document.getElementById('cmpsub').textContent=`${st.p} +${L} 기준으로 등급만 바꿔 본 값이에요.`;
+document.getElementById('cmp').innerHTML=gs.map(g=>`<div class="cc ${g===st.g?'on':''}"><h3 class="${gc(g)}">${g} · ${name(st.k,st.p,g)}</h3><dl>${stats(st.k,st.p,g,L).map(s=>`<dt>${s[0]}</dt><dd>${f(s[1])}${s[2]||''}</dd>`).join('')}</dl></div>`).join('');
+const hd=stats(st.k,st.p,st.g,0).map(s=>s[0]);
+let h=`<thead><tr><th>강화</th>${hd.map(x=>`<th>${x}</th>`).join('')}<th>다음 성공</th><th>도달 확률</th></tr></thead><tbody>`;
+for(let i=0;i<=maxL();i++){const s=stats(st.k,st.p,st.g,i),p=reach(R,S,i);
+h+=`<tr data-l="${i}" class="${i===L?'on':''} ${i<=S?'safe':''}" style="cursor:pointer"><td>+${i}</td>${s.map(x=>`<td>${f(x[1])}${x[2]||''}</td>`).join('')}<td>${i>=maxL()?'-':Math.round(R[i]*100)+'%'}</td><td>${p>=.9995?'100%':f(p*100,p<.01?2:1)+'%'}</td></tr>`}
+document.getElementById('tbl').innerHTML=h+'</tbody>'}
+document.getElementById('lvl').addEventListener('input',e=>{st.l=+e.target.value;render()});
+document.getElementById('minus').onclick=()=>{if(st.l>0){st.l--;render()}};
+document.getElementById('plus').onclick=()=>{if(st.l<maxL()){st.l++;render()}};
+document.getElementById('tbl').addEventListener('click',e=>{const r=e.target.closest('tr[data-l]');if(r){st.l=+r.dataset.l;render();document.querySelector('.tip').scrollIntoView({behavior:'smooth',block:'nearest'})}});
+render();
+}
+</script>
+</body>
+</html>
