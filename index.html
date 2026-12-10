@@ -64,10 +64,11 @@ input[type=range]{width:100%;accent-color:var(--acc);height:44px}
 .stats li{display:flex;justify-content:space-between;gap:12px;font-size:17px}
 .stats li .v{font-family:"Do Hyeon",sans-serif;font-size:22px;white-space:nowrap}
 .stats li.b{color:#ffd76a}.stats li.c{color:#7fd9ff}
-.odds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.odds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
 .odds div{background:#221a2b;border-radius:10px;padding:10px 12px}
 .odds small{display:block;font-size:13px;color:#b9aec4}.odds .num{font-size:26px;line-height:1.1}
-@media(max-width:460px){.odds{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.odds{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.odds .cost{background:#3a2a10;color:#ffd76a}.odds .cost small{color:#e8c98a}
 .note{font-size:13px;color:#b9aec4;margin:12px 0 0}
 </style>
 <section class="tip k" aria-live="polite">
@@ -79,6 +80,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:44px}
 <div><small>다음 강화 성공</small><span class="num" id="onext"></span></div>
 <div><small>+0에서 파괴 전 도달</small><span class="num" id="oreach"></span></div>
 <div><small>평균 필요 장비</small><span class="num" id="oitems"></span></div>
+<div class="cost"><small>평균 비용 (C+ 상자 기준)</small><span class="num" id="ocost"></span></div>
 </div>
 <p class="note" id="tnote"></p>
 </section>
@@ -111,7 +113,7 @@ tr.safe td:first-child::after{content:" 안전";font-size:12px;color:var(--good)
 <h2>단계별 능력치</h2>
 <p class="sub">줄을 누르면 그 단계로 바뀌어요. 도달 확률은 장비 1개로 +0부터 시작해서 파괴되기 전에 그 단계에 도달할 확률이에요.</p>
 <div class="scroll"><table id="tbl"></table></div>
-<p class="src">실패하면 유지, 하락, 파괴가 각각 1/3로 계산했어요. 무기 10강 이상 공격력은 실제가 조금 더 높게 나올 수 있어요(X 해머 +10: 계산 167.6, 실제 172.2). 장비 가격은 C+ 상자(200만 골드) 기준, X+ 무기는 제작 10억, XX 무기는 다이아 박스 1.25% 기준이에요.</p>
+<p class="src">실패하면 유지, 하락, 파괴가 각각 1/3로 계산했어요. 무기 10강 이상 공격력은 실제가 조금 더 높게 나올 수 있어요(X 해머 +10: 계산 167.6, 실제 172.2). 평균 비용 = 평균 필요 장비 수 × 장비 1개 값. 장비 1개 값은 C+ 상자(200만 골드) 기준 X 약 4억(0.5%), X+ 약 20억(0.1%, 망토 0.05%라 약 40억), XX 약 200억(0.01%). X+ 무기는 제작 10억, XX 무기는 A 다이아 상자(3,900다이아) 1.25% 기준 1개 약 31만 다이아, 다이아 21만개 = 11만원으로 계산했어요. 강화 재료 비용은 빼고 계산했어요.</p>
 </div></section>
 <script>
 {
@@ -149,6 +151,10 @@ if(!sp.def)out.push([sp.l,(sp.b?sp.b[g]:0)+sp.p[g]*ex,'%',l>=5]);
 out.push(['올스탯',ST[g]+SB[g]*ex,'',l>=5]);return out}
 function price(k,p,g){if(k==='무기')return g==='X+'?'제작 10억':g==='XX'?'다이아 약 31만':'';
 return g==='X'?'약 4억':g==='XX'?'약 200억':p==='망토'?'약 40억':'약 20억'}
+function unit(k,p,g){if(k==='무기')return g==='XX'?{d:312000}:{e:g==='X+'?10:4};
+return{e:g==='X'?4:g==='XX'?200:p==='망토'?40:20}}
+function won(x){if(x>=10000){const j=x/10000;return '약 '+(j>=100?Math.round(j).toLocaleString('ko-KR'):f(j,1))+'조'}return '약 '+(x>=100?Math.round(x).toLocaleString('ko-KR'):f(x,1))+'억'}
+function cost(k,p,g,pr){const u=unit(k,p,g),n=1/pr;if(u.d){const d=u.d*n;const w=d*110000/210000;return '다이아 약 '+(d>=1e8?f(d/1e8,1)+'억':Math.round(d/1e4).toLocaleString('ko-KR')+'만')+' (약 '+(w>=1e8?f(w/1e8,1)+'억':Math.round(w/1e4).toLocaleString('ko-KR')+'만')+'원)'}return won(u.e*n)}
 function seg(id,list,cur,cb,dis){const el=document.getElementById(id);el.innerHTML=list.map(v=>`<button type="button" data-v="${v}" aria-pressed="${v===cur}" ${dis&&dis(v)?'disabled':''} class="${id==='grade'?gc(v):''}">${v}</button>`).join('');
 el.onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled)cb(b.dataset.v)}}
 function name(k,p,g){if(k==='무기')return WN[g]+' '+p;const pn=(PN[p]&&PN[p][g])||p;return AN[g]+' '+pn}
@@ -168,15 +174,16 @@ const nx=L>=maxL()?null:R[L],pr=reach(R,S,L);
 document.getElementById('onext').textContent=nx===null?'최대':Math.round(nx*100)+'%';
 document.getElementById('oreach').textContent=pr>=.9995?'100%':(pr*100<1?f(pr*100,2):f(pr*100,1))+'%';
 const items=1/pr;document.getElementById('oitems').textContent=items<1.05?'1개':f(items,1)+'개';
+document.getElementById('ocost').textContent=cost(st.k,st.p,st.g,pr);
 const pc=price(st.k,st.p,st.g);
 document.getElementById('tnote').textContent=(L>S?`+${L}은 안전 구간 위라 실패하면 유지·하락·파괴가 1/3씩이에요. `:'안전 구간이라 실패 없이 올라가요. ')+(pc?`장비 1개 ${pc}.`:'');
 const gs=st.p==='망토'?['X','X+']:GL;
 document.getElementById('cmpsub').textContent=`${st.p} +${L} 기준으로 등급만 바꿔 본 값이에요.`;
-document.getElementById('cmp').innerHTML=gs.map(g=>`<div class="cc ${g===st.g?'on':''}"><h3 class="${gc(g)}">${g} · ${name(st.k,st.p,g)}</h3><dl>${stats(st.k,st.p,g,L).map(s=>`<dt>${s[0]}</dt><dd>${f(s[1])}${s[2]||''}</dd>`).join('')}</dl></div>`).join('');
+document.getElementById('cmp').innerHTML=gs.map(g=>`<div class="cc ${g===st.g?'on':''}"><h3 class="${gc(g)}">${g} · ${name(st.k,st.p,g)}</h3><dl>${stats(st.k,st.p,g,L).map(s=>`<dt>${s[0]}</dt><dd>${f(s[1])}${s[2]||''}</dd>`).join('')}<dt>평균 비용</dt><dd style="color:var(--acc)">${cost(st.k,st.p,g,reach(R,S,L))}</dd></dl></div>`).join('');
 const hd=stats(st.k,st.p,st.g,0).map(s=>s[0]);
-let h=`<thead><tr><th>강화</th>${hd.map(x=>`<th>${x}</th>`).join('')}<th>다음 성공</th><th>도달 확률</th></tr></thead><tbody>`;
+let h=`<thead><tr><th>강화</th>${hd.map(x=>`<th>${x}</th>`).join('')}<th>다음 성공</th><th>도달 확률</th><th>평균 비용</th></tr></thead><tbody>`;
 for(let i=0;i<=maxL();i++){const s=stats(st.k,st.p,st.g,i),p=reach(R,S,i);
-h+=`<tr data-l="${i}" class="${i===L?'on':''} ${i<=S?'safe':''}" style="cursor:pointer"><td>+${i}</td>${s.map(x=>`<td>${f(x[1])}${x[2]||''}</td>`).join('')}<td>${i>=maxL()?'-':Math.round(R[i]*100)+'%'}</td><td>${p>=.9995?'100%':f(p*100,p<.01?2:1)+'%'}</td></tr>`}
+h+=`<tr data-l="${i}" class="${i===L?'on':''} ${i<=S?'safe':''}" style="cursor:pointer"><td>+${i}</td>${s.map(x=>`<td>${f(x[1])}${x[2]||''}</td>`).join('')}<td>${i>=maxL()?'-':Math.round(R[i]*100)+'%'}</td><td>${p>=.9995?'100%':f(p*100,p<.01?2:1)+'%'}</td><td>${cost(st.k,st.p,st.g,p)}</td></tr>`}
 document.getElementById('tbl').innerHTML=h+'</tbody>'}
 document.getElementById('lvl').addEventListener('input',e=>{st.l=+e.target.value;render()});
 document.getElementById('minus').onclick=()=>{if(st.l>0){st.l--;render()}};
